@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lamumu Meadow Dash - A Lamumu & Common Themed Game</title>
+    <style>
+        html, body {
+            overflow: hidden;
+        }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            /* Animated gradient background */
+            background: linear-gradient(120deg, #0f2027, #2c5364, #00eaff, #0051ff);
+            background-size: 400% 400%;
+            animation: gradientBG 10s ease-in-out infinite;
+            touch-action: manipulation;
+        }
+        @keyframes gradientBG {
+            0% {background-position: 0% 50%;}
+            50% {background-position: 100% 50%;}
+            100% {background-position: 0% 50%;}
+        }
+        .overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 20, 40, 0.7);
+            z-index: 1;
+        }
+        .center-content {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            z-index: 2;
+            width: 100%;
+        }
+        h1 {
+            color: #fff;
+            font-size: 3em;
+            letter-spacing: 2px;
+            text-shadow: 0 0 20px #00eaff, 0 0 40px #0051ff;
+            margin-bottom: 0.2em;
+        }
+        .desc {
+            color: #e0f7fa;
+            font-size: 1.2em;
+            margin-bottom: 2em;
+            text-shadow: 0 0 8px #0051ff;
+        }
+        #startBtn {
+            padding: 16px 40px;
+            font-size: 1.5em;
+            border: none;
+            border-radius: 30px;
+            background: linear-gradient(90deg, #00eaff 40%, #0051ff 100%);
+            color: #fff;
+            box-shadow: 0 0 20px #00eaff, 0 0 40px #0051ff;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        #startBtn:hover {
+            transform: scale(1.08);
+            box-shadow: 0 0 40px #00eaff, 0 0 80px #0051ff;
+        }
+        /* Responsive canvas */
+canvas {
+    width: 98vw;
+    max-width: 800px;
+    height: 50vw;
+    max-height: 400px;
+    touch-action: manipulation;
+}
+@media (max-width: 600px) {
+    h1 { font-size: 2em; }
+    .desc { font-size: 1em; }
+    #startBtn { font-size: 1.1em; padding: 12px 24px; }
+}
+    </style>
+</head>
+<body>
+    <div class="overlay"></div>
+    <div class="center-content">
+        <h1>Lamumu Meadow Dash</h1>
+        <p class="desc">
+            Help <b>Lamumu</b> the cow dash through a futuristic meadow!<br>
+            Jump over glowing fences and collect NFT items.<br>
+            <span style="color:#00eaff;">Press <b>Space</b> or <b>Tap</b> to Jump.</span><br>
+            <i>Theme: Lamumu & Common NFT Adventure</i>
+        </p>
+        <button id="startBtn" onclick="startGame()">Start Game</button>
+    </div>
+    <canvas id="gameCanvas" width="800" height="400"></canvas>
+<button id="jumpBtn" style="display:none;position:fixed;bottom:30px;left:50%;transform:translateX(-50%);padding:18px 60px;font-size:1.5em;border:none;border-radius:30px;background:linear-gradient(90deg,#00eaff 40%,#0051ff 100%);color:#fff;box-shadow:0 0 20px #00eaff,0 0 40px #0051ff;z-index:10;">JUMP</button>
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let gameRunning = false;
+        let score = 0;
+        let gravity = 0.5;
+        let jumpForce = -12;
+        let playerY = 300;
+        let playerVY = 0;
+        let obstacles = [];
+        let collectibles = [];
+        let frame = 0;
+        let highScore = 0;
+        let baseSpeed = 5;
+        let collectSound = new Audio('https://cdn.pixabay.com/audio/2022/10/16/audio_12c6fae7b2.mp3');
+        const cowImg = new Image();
+        cowImg.src = 'cow.png'; // Make sure the path is correct
+
+        const milkImg = new Image();
+milkImg.src = 'milk.png'; // Make sure the path is correct
+
+const fenceImg = new Image();
+fenceImg.src = 'fence.png'; // Make sure the path is correct
+
+const bgImg = new Image();
+bgImg.src = 'background.png'; // Make sure the path is correct
+
+// Set these constants at the top for clarity
+const COW_WIDTH = 100;
+const COW_HEIGHT = 90;
+const GROUND_Y = 350;
+
+        // Draw simple cow (Lamumu)
+        function drawPlayer(x, y) {
+            ctx.drawImage(cowImg, x, y, COW_WIDTH, COW_HEIGHT);
+        }
+
+        // In your game loop, update playerY logic:
+playerVY += gravity;
+playerY += playerVY;
+if (playerY > GROUND_Y - COW_HEIGHT) {
+    playerY = GROUND_Y - COW_HEIGHT;
+    playerVY = 0;
+}
+drawPlayer(100, playerY); // 100 is the x position, adjust if you want it more centered
+
+        // Draw fence obstacle
+        function drawObstacle(x, y) {
+            // y is ignored, always align to grass
+            ctx.drawImage(fenceImg, x, 290, 36, 60);
+        }
+
+        let particles = []; // For collectible burst effect
+
+        // Draw milk bottle collectible (NFT themed)
+        function drawCollectible(x, y) {
+            ctx.drawImage(milkImg, x, y, 24, 32);
+        }
+
+        // Particle burst effect
+        function drawParticles() {
+            particles.forEach((p, i) => {
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+                // Update
+                p.x += p.vx;
+                p.y += p.vy;
+                p.alpha -= 0.03;
+                if (p.alpha <= 0) particles.splice(i, 1);
+            });
+        }
+
+        // Game loop
+        function gameLoop() {
+            if (!gameRunning) return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height); // Clear first
+
+    // Draw background image
+    ctx.drawImage(bgImg, 0, 0, canvas.width, canvas.height);
+
+            // Increase speed as score increases
+            let speed = baseSpeed + Math.floor(score / 50);
+
+            // Ground (futuristic blue-cyan neon gradient)
+let grassGradient = ctx.createLinearGradient(0, 350, 0, 400);
+grassGradient.addColorStop(0, '#00eaff'); // Neon cyan
+grassGradient.addColorStop(1, '#0051ff'); // Deep blue
+ctx.fillStyle = grassGradient;
+ctx.shadowColor = '#00eaff';
+ctx.shadowBlur = 25;
+ctx.fillRect(0, 350, canvas.width, 50);
+ctx.shadowBlur = 0; // Reset shadow
+
+            // Player physics
+            playerVY += gravity;
+            playerY += playerVY;
+            if (playerY > GROUND_Y - COW_HEIGHT) {
+                playerY = GROUND_Y - COW_HEIGHT;
+                playerVY = 0;
+            }
+            drawPlayer(100, playerY);
+
+            // Obstacles
+            if (frame % 100 === 0) {
+                obstacles.push({x: 800}); // y not needed
+            }
+            obstacles.forEach((obs, i) => {
+                obs.x -= speed;
+                drawObstacle(obs.x);
+                if (obs.x < -40) obstacles.splice(i, 1);
+                // Only stop the cow if it's on the ground and overlaps horizontally with the fence
+                if (
+                    playerY + COW_HEIGHT >= 350 && // Cow is on the ground (feet at grass)
+                    100 + COW_WIDTH > obs.x &&     // Cow's right edge passes fence's left
+                    100 < obs.x + 36               // Cow's left edge before fence's right (36 = fence width)
+                ) {
+                    endGame();
+                }
+            });
+
+            // Collectibles
+            if (frame % 150 === 0) {
+                // Randomize y between 270 and 330 (above grass)
+                collectibles.push({x: 800, y: GROUND_Y - COW_HEIGHT + 30 + Math.random() * 20});
+            }
+            collectibles.forEach((col, i) => {
+                col.x -= 5;
+                drawCollectible(col.x, col.y);
+                if (col.x < -24) collectibles.splice(i, 1);
+                // Collect (slightly easier collision for mobile)
+                if (
+                    100 < col.x + 28 && // cow's left < milk's right (+4px)
+                    100 + COW_WIDTH > col.x - 4 && // cow's right > milk's left (-4px)
+                    playerY < col.y + 36 && // cow's top < milk's bottom (+4px)
+                    playerY + COW_HEIGHT > col.y - 4 // cow's bottom > milk's top (-4px)
+                ) {
+                    score += 10;
+                    // Particle burst at collectible
+                    for (let j = 0; j < 12; j++) {
+                        particles.push({
+                            x: col.x + 12,
+                            y: col.y + 16,
+                            vx: Math.cos((j / 12) * 2 * Math.PI) * 3,
+                            vy: Math.sin((j / 12) * 2 * Math.PI) * 3,
+                            alpha: 1,
+                            size: 4 + Math.random() * 2,
+                            color: 'cyan'
+                        });
+                    }
+                    collectSound.currentTime = 0;
+                    collectSound.play();
+                    collectibles.splice(i, 1);
+                }
+            });
+
+            // Score
+            score += 0.1;
+            ctx.font = '20px Arial';
+            ctx.fillStyle = '#fff'; // White for visibility
+            ctx.fillText(`Score: ${Math.floor(score)}`, 650, 30);
+ctx.font = '16px Arial';
+ctx.fillStyle = '#fff'; // White for high score too
+ctx.fillText(`High Score: ${Math.floor(highScore)}`, 650, 55);
+
+            // Neon particle effects on grass
+for (let i = 0; i < canvas.width; i += 80) {
+    ctx.beginPath();
+    ctx.arc(i + (frame % 80), 375, 5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,255,255,0.7)';
+    ctx.shadowColor = '#0ff';
+    ctx.shadowBlur = 10;
+    ctx.fill();
+}
+ctx.shadowBlur = 0; // Reset shadow
+drawParticles();
+
+            frame++;
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Jump
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && playerY === GROUND_Y - COW_HEIGHT) playerVY = jumpForce;
+        });
+        canvas.addEventListener('touchstart', () => {
+            if (playerY === GROUND_Y - COW_HEIGHT) playerVY = jumpForce;
+        });
+        document.getElementById('jumpBtn').addEventListener('touchstart', () => {
+    if (playerY === GROUND_Y - COW_HEIGHT) playerVY = jumpForce;
+});
+document.getElementById('jumpBtn').addEventListener('click', () => {
+    if (playerY === GROUND_Y - COW_HEIGHT) playerVY = jumpForce;
+});
+
+        function startGame() {
+    gameRunning = true;
+    if (score > highScore) highScore = score;
+    score = 0;
+    obstacles = [];
+    collectibles = [];
+    frame = 0;
+    playerY = GROUND_Y - COW_HEIGHT; // Start on the ground
+    playerVY = 0;
+    document.getElementById('startBtn').style.display = 'none';
+    document.querySelector('.center-content').style.display = 'none';
+    document.querySelector('.overlay').style.display = 'none';
+    document.getElementById('jumpBtn').style.display = 'block'; // Show jump button
+    // Unlock audio on user interaction
+    collectSound.volume = 0.01;
+    collectSound.play().then(() => {
+        collectSound.pause();
+        collectSound.currentTime = 0;
+        collectSound.volume = 1;
+    }).catch(() => {});
+    canvas.focus();
+    gameLoop();
+}
+
+function endGame() {
+    if (!gameRunning) return; // Prevent double end
+    gameRunning = false;
+    if (score > highScore) highScore = score;
+    alert(`Game Over! Score: ${Math.floor(score)}\nTry again to master the meadow!`);
+    document.getElementById('startBtn').style.display = 'block';
+    document.getElementById('startBtn').innerText = 'Restart';
+    document.querySelector('.center-content').style.display = 'block';
+    document.querySelector('.overlay').style.display = 'block';
+    document.getElementById('jumpBtn').style.display = 'none'; // Hide jump button
+}
+document.getElementById('startBtn').disabled = true;
+let imagesLoaded = 0;
+function checkAllLoaded() {
+    imagesLoaded++;
+    if (imagesLoaded === 4) { // cowImg, milkImg, fenceImg, bgImg
+        document.getElementById('startBtn').disabled = false;
+    }
+}
+cowImg.onload = checkAllLoaded;
+milkImg.onload = checkAllLoaded;
+fenceImg.onload = checkAllLoaded;
+bgImg.onload = checkAllLoaded;
+
+canvas.addEventListener('touchmove', function(e) { e.preventDefault(); }, { passive: false });
+    </script>
+</body>
+</html>
